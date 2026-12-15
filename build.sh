@@ -15,8 +15,8 @@ set -e
 ROOT=$(cd "$(dirname "$0")" && pwd)
 cd "$ROOT"
 
-VERSION_NAME="1.0.0"
-VERSION_CODE=1
+VERSION_NAME="1.0.1"
+VERSION_CODE=2
 
 SDK="${ANDROID_SDK:-/opt/android-sdk}"
 BT="$SDK/build-tools/36.0.0"

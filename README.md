@@ -69,8 +69,8 @@ PinBridge/
 | `XP_API_JAR` | `/root/pinhook/libs/api-82.jar` | Xposed API 82 |
 
 ```sh
-./build.sh debug        # dist/PinBridge-1.0.0-debug.apk
-./build.sh release      # dist/PinBridge-1.0.0.apk
+./build.sh debug        # dist/PinBridge-1.0.1-debug.apk
+./build.sh release      # dist/PinBridge-1.0.1.apk
 ./build.sh all          # 同时构建 debug 与 release
 ```
 
@@ -102,6 +102,13 @@ PinBridge/
 - Starflow AstraFlow v2.3.1.4（SDK 0.1.3 / protocol 7）
 
 ## 版本
+
+### 1.0.1
+
+- 修复：钉住后 5 秒内打开被钉住的应用，5 秒缩小调用会把已隐藏的胶囊重新显示出来
+- 修复：应用进程重启后无法识别当前前台应用（胶囊一直显示）；改为更宽的前台查询窗口
+- 修复：隐藏/显示调用失败时下一轮自动重试
+- 启动恢复前先识别当前前台应用，避免给前台应用闪一下胶囊
 
 ### 1.0.0
 

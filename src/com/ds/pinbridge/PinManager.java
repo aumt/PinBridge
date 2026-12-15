@@ -156,6 +156,7 @@ public final class PinManager {
                 synchronized (LOCK) { LOCK.notifyAll(); }
                 if (state == IslandClient.State.READY) {
                     startFgMonitor();
+                    try { pollForeground(); } catch (Throwable ignored) {}
                     restoreCapsules();
                 }
             }
@@ -270,9 +271,11 @@ public final class PinManager {
 
     private static final long FG_POLL_MS = 1000L;
     private static boolean fgMonitorStarted;
-    private static long fgLastQuery;
-    private static String fgTop;
+    private static volatile String fgTop;
     private static boolean fgNoAccessLogged;
+    private static int fgPollCount;
+    private static boolean fgQueryErrLogged;
+    private static String fgLastDbg = "";
 
     private static final Runnable FG_RUNNABLE = new Runnable() {
         @Override public void run() {
@@ -284,12 +287,12 @@ public final class PinManager {
     private static void startFgMonitor() {
         if (fgMonitorStarted) return;
         fgMonitorStarted = true;
-        fgLastQuery = System.currentTimeMillis() - 60000L;
         MAIN.postDelayed(FG_RUNNABLE, 600L);
         log("fg monitor started usageAccess=" + hasUsageAccess(appContext));
     }
 
     private static void pollForeground() {
+        fgPollCount++;
         final Context ctx = appContext;
         if (ctx == null || client == null || !client.isReady()) return;
         if (!hasUsageAccess(ctx)) {
@@ -302,16 +305,31 @@ public final class PinManager {
         long now = System.currentTimeMillis();
         UsageStatsManager usm = (UsageStatsManager) ctx.getSystemService(Context.USAGE_STATS_SERVICE);
         if (usm == null) return;
+        // query a wide window: UsageStats events may be written a bit late, a tiny window could miss them
+        long begin = now - 15000L;
+        if (fgTop == null) {
+            // first poll after (re)start: look further back to find the current foreground app
+            begin = now - 30 * 60 * 1000L;
+        }
         UsageEvents ev = null;
-        try { ev = usm.queryEvents(Math.max(fgLastQuery, now - 120000L), now); } catch (Throwable ignored) {}
-        fgLastQuery = now - 400L;
+        try { ev = usm.queryEvents(begin, now); } catch (Throwable t) {
+            if (!fgQueryErrLogged) {
+                fgQueryErrLogged = true;
+                log("fg query err " + t);
+            }
+        }
+        int evCount = -1;
+        int resumedCount = 0;
         if (ev != null) {
+            evCount = 0;
             UsageEvents.Event e = new UsageEvents.Event();
             String latest = null;
             while (ev.hasNextEvent()) {
                 ev.getNextEvent(e);
+                evCount++;
                 int type = e.getEventType();
                 if (type == UsageEvents.Event.ACTIVITY_RESUMED || type == UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                    resumedCount++;
                     if (e.getPackageName() != null) latest = e.getPackageName();
                 }
             }
@@ -320,6 +338,7 @@ public final class PinManager {
                 log("fg top=" + latest);
             }
         }
+        fgLastDbg = (now - begin) + "ms ev=" + evCount + " resumed=" + resumedCount + " top=" + fgTop;
         if (fgTop != null) applyForeground(fgTop);
     }
 
@@ -350,7 +369,15 @@ public final class PinManager {
                 try {
                     IslandResult r = client.end(id, null);
                     log("hide end " + id + " -> " + r);
-                } catch (Throwable t) { log("hide end err", t); }
+                    if (r != IslandResult.OK) {
+                        // retry on next poll
+                        synchronized (infos) { info.hidden = false; }
+                        log("hide failed, will retry " + id);
+                    }
+                } catch (Throwable t) {
+                    log("hide end err", t);
+                    synchronized (infos) { info.hidden = false; }
+                }
             }
         }, "PinHide").start();
     }
@@ -366,10 +393,19 @@ public final class PinManager {
                 try {
                     Context app = appContext;
                     if (app == null || client == null) return;
+                    if (info.hidden) return;
                     IslandActivity a = buildActivity(app, id, info.pkg, info.taskId, true);
                     IslandResult r = client.start(a);
                     log("show start " + id + " -> " + r);
-                } catch (Throwable t) { log("show start err", t); }
+                    if (r != IslandResult.OK) {
+                        // retry on next poll
+                        synchronized (infos) { info.hidden = true; }
+                        log("show failed, will retry " + id);
+                    }
+                } catch (Throwable t) {
+                    log("show start err", t);
+                    synchronized (infos) { info.hidden = true; }
+                }
             }
         }, "PinShow").start();
     }
@@ -433,7 +469,8 @@ public final class PinManager {
     /** Debug summary used by adb content call. */
     public static String debugState() {
         StringBuilder sb = new StringBuilder();
-        sb.append("fgTop=").append(fgTop);
+        sb.append("fgTop=").append(fgTop).append(" polls=").append(fgPollCount)
+            .append(" dbg=[").append(fgLastDbg).append("]");
         sb.append(" usageAccess=").append(appContext != null && hasUsageAccess(appContext));
         sb.append(" maxPins=").append(appContext == null ? -1 : getMaxPins(appContext));
         List<String> list = new ArrayList<String>(activeIds);
@@ -460,6 +497,13 @@ public final class PinManager {
             if (info != null) {
                 if (info.minimal) {
                     log("minimal skip (already minimal) " + id);
+                    return null;
+                }
+                if (info.hidden || (pkg != null && pkg.equals(fgTop))) {
+                    // app is in foreground (capsule hidden): just remember minimal form
+                    info.minimal = true;
+                    info.hidden = true;
+                    log("minimal skip (pinned app in foreground) " + id);
                     return null;
                 }
                 info.minimal = true;
