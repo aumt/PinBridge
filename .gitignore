@@ -1,0 +1,21 @@
+# build output
+/build/
+/dist/
+/out/
+
+# generated at build time
+/src/com/ds/pinbridge/BuildConfig.java
+
+# signing key (not published)
+*.jks
+*.keystore
+
+# misc
+*.apk
+*.zip
+*.log
+.DS_Store
+
+*.idsig
+
+*.idsig

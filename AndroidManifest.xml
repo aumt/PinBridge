@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.ds.pinbridge">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
+    <uses-permission android:name="com.astraflow.tool.island.permission.PUBLISH_ACTIVITY"/>
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
+    <queries>
+        <package android:name="com.astraflow.tool"/>
+    </queries>
+    <application
+        android:label="PinBridge"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+        android:hasCode="true">
+        <meta-data android:name="xposedmodule" android:value="true"/>
+        <meta-data android:name="xposeddescription" android:value="把系统钉住(钉在流体云)事件转发给星流星河岛显示"/>
+        <meta-data android:name="xposedminversion" android:value="93"/>
+        <meta-data android:name="xposedscope" android:value="com.android.launcher"/>
+        <activity android:name=".MainActivity" android:exported="true" android:label="PinBridge">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS"/>
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name=".LauncherEntry"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="PinBridge"
+            android:icon="@mipmap/ic_launcher">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <service android:name=".PinService" android:exported="true"/>
+        <provider android:name=".PinProvider" android:authorities="com.ds.pinbridge.pin" android:exported="true"/>
+        <receiver android:name=".PinReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="com.ds.pinbridge.ACTION_PIN"/>
+                <action android:name="com.ds.pinbridge.ACTION_UNPIN"/>
+                <action android:name="com.ds.pinbridge.ACTION_OPEN"/>
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
